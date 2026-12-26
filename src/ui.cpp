@@ -207,12 +207,13 @@ void Window::paint(HDC dc) {
         g.text(rect(dx,d.top+px(8),100,29),canApply ? L"修正候補" : L"確認事項",14,muted,true);
         g.text({d.left+px(120),d.top+px(8),d.right-pad,d.top+px(37)},
             std::to_wstring(current+1) + L"  /  " + std::to_wstring(issues.size()),13,muted,false,DT_RIGHT);
-        const bool multiple=item.candidates.size()>1;
+        const bool multiple=item.choiceCount()>1;
         g.text({dx,d.top+px(35),d.right-pad-(multiple?px(116):0),d.top+px(68)},
             !canApply ? item.label : item.after.empty() ? L"削除" : item.after,21,teal,true);
         if (multiple)
             button(rect(d.right-pad-px(110),d.top+px(36),110,31),Candidate,L"次候補 Ctrl+J",nullptr,false,true);
-        g.text({dx,d.top+px(76),d.right-pad,d.bottom-px(63)},item.reason,15,ink,false,DT_WORDBREAK);
+        const auto& description = item.guidance.empty() ? item.reason : item.guidance.front();
+        g.text({dx,d.top+px(76),d.right-pad,d.bottom-px(63)},description,15,ink,false,DT_WORDBREAK);
         int y = d.bottom-px(56);
         button({dx,y,dx+px(112),y+px(38)},Ignore,L"見送る",nullptr,false,true);
         button({dx+px(123),y,d.right-pad,y+px(38)},Apply,L"修正する   Ctrl+Enter",L"\uE73E",true,false,canApply);

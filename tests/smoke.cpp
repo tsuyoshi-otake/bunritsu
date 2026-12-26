@@ -40,7 +40,7 @@ int Window::test(const std::wstring& preview) {
     };
     if (!settle() || issues.size()<5 || current!=0) return 10;
     const auto initial=issues.size();
-    if (find(L"拝見させていただきました",L"拝見しました")<0 ||
+    if (find(L"拝見させていただき",L"拝見し")<0 ||
         find(L"コミニュケーション",L"コミュニケーション")<0 ||
         find(L"ユーザ",L"ユーザー")<0 || find(L"をを",L"を")<0) return 34;
     auto dc = GetDC(hwnd);
@@ -70,23 +70,30 @@ int Window::test(const std::wstring& preview) {
     int second=find(L"シュミレーション",L"シミュレーション");
     if (second<0) return 35;
     const auto pos = issues[second].start;
+    const auto skippedCode = issues[second].code;
     SendMessageW(edit,EM_SETSEL,pos,pos);
     pickAtCaret();
     if (current != second) return 25;
     dispatchCommand(Ignore);
-    select(find(L"拝見させていただきました",L"拝見しました"));
+    select(find(L"拝見させていただき",L"拝見し"));
     dispatchCommand(Apply);
     if (!settle() || !dirty || read().find(L"拝見しました。") == std::wstring::npos) return 16;
-    for (const auto& issue : issues) if (issue.before==L"シュミレーション") return 26;
+    for (const auto& issue : issues) if (issue.before==L"シュミレーション" && issue.code==skippedCode) return 26;
     dispatchCommand(Check);
     if (!settle() || find(L"シュミレーション",L"シミュレーション")<0) return 27;
     dispatchCommand(Undo);
     if (read()!=original) return 17;
 
     load(L"📄 見出し\r\n資料をを送る。\r\n次の行",L"確認用.txt");
-    if (!settle() || issues.size()!=1 || lines.front()!=2) return 18;
+    // 移植元も同じ助詞の範囲に、別の理由で2つの指摘を出す。片方を適用すれば両方が解消する。
+    if (!settle() || issues.size()!=2 || lines.size()!=2 || lines[0]!=2 || lines[1]!=2) return 18;
+    for (const auto& issue : issues) {
+        if (issue.start!=9 || issue.end!=11 || issue.before!=L"をを" || issue.after!=L"を") return 45;
+        if (issue.code!=L"double-particle" && issue.code!=L"idiom-usage") return 46;
+    }
+    if (issues[0].code==issues[1].code) return 47;
     dispatchCommand(Apply);
-    if (read() != L"📄 見出し\r資料を送る。\r次の行") return 19;
+    if (!settle() || !issues.empty() || read() != L"📄 見出し\r資料を送る。\r次の行") return 19;
     load(L"Githubの更新",L"技術.txt");
     dispatchCommand(Technical);
     if (!settle() || find(L"Github",L"GitHub")<0) return 21;
@@ -113,6 +120,19 @@ int Window::test(const std::wstring& preview) {
     if (duplicatePositions!=std::vector<long>{6,13}) return 40;
     savedAs(L"文書.MARKDOWN");
     if (!settle() || dirty || issues.size()!=1 || issues[0].start!=13) return 39;
+    load(L"資料の作成の手順の確認をお願いします。",L"助言.txt");
+    if (!settle()) return 41;
+    int advice = -1;
+    for (int i=0; i<int(issues.size()); ++i)
+        if (issues[i].code==L"no-particle-chain") advice=i;
+    if (advice<0 || !issues[advice].candidates.empty() || issues[advice].guidance.size()<2) return 42;
+    select(advice);
+    const auto note = issues[advice].guidance.front();
+    const auto kept = read();
+    dispatchCommand(Candidate);
+    if (issues[advice].guidance.front()==note) return 43;
+    dispatchCommand(Apply);
+    if (read()!=kept || dirty) return 44;
     load(L"表題\n資料をを配布\n",L"LF.txt");
     if (!settle() || newline!=L"\n" || read()!=L"表題\r資料をを配布\r" || lines.size()!=1 || lines[0]!=2) return 28;
     load(L"",L"空.txt");

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(bunritsu VERSION 0.2.0 LANGUAGES CXX RC)
+project(bunritsu VERSION 0.2.1 LANGUAGES CXX RC)
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
   message(FATAL_ERROR "Windows x64 / Visual C++ が必要です。")
 endif()

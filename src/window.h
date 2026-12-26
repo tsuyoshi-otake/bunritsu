@@ -51,7 +51,7 @@ private:
     size_t characters = 0;
     int paragraphs = 0;
     std::vector<int> lines;
-    struct Skipped { long start; std::wstring code; };
+    struct Skipped { long start; std::wstring code, reason; };
     std::vector<Skipped> ignored;
     std::wstring newline = L"\r\n";
     bool currentValid() const { return !pending && current >= 0 && current < int(issues.size()); }

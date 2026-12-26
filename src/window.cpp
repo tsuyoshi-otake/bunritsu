@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <set>
+#include <tuple>
 
 namespace bunritsu {
 namespace {
@@ -224,9 +225,9 @@ void Window::accept(std::optional<Result> result) {
     const auto from=result->from;
     // 意図した単一置換のときだけ、移動量が既知の見送り位置を引き継ぐ。
     if (!ignored.empty()) {
-        std::set<std::pair<long,std::wstring>> skipped;
-        for (const auto& s:ignored) skipped.emplace(s.start,s.code);
-        std::erase_if(issues,[&](const Issue& i){ return skipped.contains({i.start,i.code}); });
+        std::set<std::tuple<long,std::wstring,std::wstring>> skipped;
+        for (const auto& s:ignored) skipped.emplace(s.start,s.code,s.reason);
+        std::erase_if(issues,[&](const Issue& i){ return skipped.contains({i.start,i.code,i.reason}); });
     }
     long line = 1;
     characters = 0;
@@ -306,7 +307,7 @@ void Window::apply(bool ignore) {
     if (!currentValid()) return;
     if (snapshot != read()) { check(0,false); return; }
     if (ignore) {
-        ignored.push_back({issues[current].start,issues[current].code});
+        ignored.push_back({issues[current].start,issues[current].code,issues[current].reason});
         issues.erase(issues.begin()+current);
         lines.erase(lines.begin()+current);
         current = std::min(current, int(issues.size()) - 1);
@@ -347,10 +348,11 @@ void Window::run(int command) {
     case Apply: apply(false); break;
     case Ignore: apply(true); break;
     case Candidate:
-        if (currentValid() && issues[current].candidates.size()>1) {
+        if (currentValid() && issues[current].choiceCount()>1) {
             auto& item=issues[current];
-            std::rotate(item.candidates.begin(),item.candidates.begin()+1,item.candidates.end());
-            item.after=item.candidates.front();
+            auto& options=item.candidates.empty() ? item.guidance : item.candidates;
+            std::rotate(options.begin(),options.begin()+1,options.end());
+            if (!item.candidates.empty()) item.after=item.candidates.front();
             InvalidateRect(hwnd,nullptr,FALSE);
         }
         break;
@@ -479,7 +481,7 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
             EnableMenuItem(menu,cmd,MF_BYCOMMAND | (currentValid() ? MF_ENABLED : MF_GRAYED));
         const size_t count=currentValid() ? issues[current].candidates.size() : 0;
         EnableMenuItem(menu,Apply,MF_BYCOMMAND | (count ? MF_ENABLED : MF_GRAYED));
-        EnableMenuItem(menu,Candidate,MF_BYCOMMAND | (count>1 ? MF_ENABLED : MF_GRAYED));
+        EnableMenuItem(menu,Candidate,MF_BYCOMMAND | (currentValid() && issues[current].choiceCount()>1 ? MF_ENABLED : MF_GRAYED));
         return 0;
     }
     case WM_COMMAND:

@@ -28,15 +28,18 @@ void receive(void* data, const BunritsuDiagnostic* d) noexcept {
     if (!d || d->start > r.text.size() || d->length > r.text.size() - d->start ||
         d->category < 1 || d->category > 5 || !d->label || !d->reason || !d->code ||
         d->count > 3 || (d->count && !d->suggestions) ||
+        d->guidance_count > 3 || (d->guidance_count && !d->guidance) ||
+        d->severity < 1 || d->severity > 4 ||
         (!r.results.empty() && d->start < size_t(r.results.back().start))) {
         r.invalid = true;
         return;
     }
     try {
         Issue issue{long(d->start),long(d->start+d->length),d->category,wide(d->label),
-            wide(d->reason),r.text.substr(d->start,d->length),{},wide(d->code),{}};
+            wide(d->reason),r.text.substr(d->start,d->length),{},wide(d->code),{},{}};
         for (size_t i = 0; i < d->count; ++i) issue.candidates.push_back(wide(d->suggestions[i]));
         if (!issue.candidates.empty()) issue.after=issue.candidates.front();
+        else for (size_t i=0; i<d->guidance_count; ++i) issue.guidance.push_back(wide(d->guidance[i]));
         r.results.push_back(std::move(issue));
     } catch (...) {
         r.invalid = true;

@@ -10,6 +10,8 @@ struct Issue {
     std::wstring label, reason, before, after;
     std::wstring code;
     std::vector<std::wstring> candidates;
+    std::vector<std::wstring> guidance;
+    size_t choiceCount() const { return candidates.empty() ? guidance.size() : candidates.size(); }
 };
 enum class State { complete, partial, failed };
 
