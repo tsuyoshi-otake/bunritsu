@@ -187,9 +187,10 @@ void Window::paint(HDC dc) {
         g.text({l.right-px(84),badge.top,l.right-pad,badge.bottom},std::to_wstring(lines[i])+L" 行",13,muted,false,DT_RIGHT);
         auto mid = std::min<LONG>(x0+px(6+int(issue.before.size())*16), (l.right+l.left)/2-px(12));
         RECT before{x0,y+px(32),mid,row.bottom-px(6)};
-        g.text(before,issue.before,16,ink);
+        g.text(before,issue.before.empty() ? L"挿入" : issue.before,16,ink);
         g.text({mid,before.top,mid+px(25),before.bottom},L"→",16,muted,false,DT_CENTER);
-        g.text({mid+px(30),before.top,l.right-pad,before.bottom},issue.after,16,teal,true);
+        g.text({mid+px(30),before.top,l.right-pad,before.bottom},issue.candidates.empty() ?
+            L"確認" : issue.after.empty() ? L"削除" : issue.after,16,teal,true);
         g.fill({l.left,row.bottom-1,l.right,row.bottom},light);
     }
     if (int(issues.size())>box.rows) {
@@ -202,14 +203,19 @@ void Window::paint(HDC dc) {
     int dx = d.left+pad;
     if (currentValid()) {
         const auto& item = issues[current];
-        g.text(rect(dx,d.top+px(8),100,29),L"修正候補",14,muted,true);
+        const bool canApply=!item.candidates.empty();
+        g.text(rect(dx,d.top+px(8),100,29),canApply ? L"修正候補" : L"確認事項",14,muted,true);
         g.text({d.left+px(120),d.top+px(8),d.right-pad,d.top+px(37)},
             std::to_wstring(current+1) + L"  /  " + std::to_wstring(issues.size()),13,muted,false,DT_RIGHT);
-        g.text({dx,d.top+px(35),d.right-pad,d.top+px(68)},item.after,21,teal,true);
+        const bool multiple=item.candidates.size()>1;
+        g.text({dx,d.top+px(35),d.right-pad-(multiple?px(116):0),d.top+px(68)},
+            !canApply ? item.label : item.after.empty() ? L"削除" : item.after,21,teal,true);
+        if (multiple)
+            button(rect(d.right-pad-px(110),d.top+px(36),110,31),Candidate,L"次候補 Ctrl+J",nullptr,false,true);
         g.text({dx,d.top+px(76),d.right-pad,d.bottom-px(63)},item.reason,15,ink,false,DT_WORDBREAK);
         int y = d.bottom-px(56);
         button({dx,y,dx+px(112),y+px(38)},Ignore,L"見送る",nullptr,false,true);
-        button({dx+px(123),y,d.right-pad,y+px(38)},Apply,L"修正する   Ctrl+Enter",L"\uE73E",true);
+        button({dx+px(123),y,d.right-pad,y+px(38)},Apply,L"修正する   Ctrl+Enter",L"\uE73E",true,false,canApply);
     } else {
         g.text(d,L"F5 で原稿全体を再チェック",14,muted,false,DT_CENTER);
     }
@@ -218,6 +224,7 @@ void Window::paint(HDC dc) {
         std::to_wstring(characters) + L" 文字     " + std::to_wstring(paragraphs) + L" 行";
     g.text({s.left+px(4),s.top,s.left+px(220),s.bottom},a,13,muted);
     g.text(s,L"前の指摘  Shift+F7      次の指摘  F7      見送り  Ctrl+I",13,muted,false,DT_CENTER);
-    g.text({s.right-px(274),s.top,s.right-px(5),s.bottom},L"UTF-8      端末内で校正",13,muted,false,DT_RIGHT);
+    g.text({s.right-px(231),s.top,s.right-px(5),s.bottom},partial ?
+        L"一部のみ校正・辞書とモデルを確認" : L"UTF-8      端末内で校正",13,partial ? red : muted,false,DT_RIGHT);
 }
 }

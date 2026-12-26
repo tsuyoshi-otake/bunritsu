@@ -22,36 +22,40 @@ struct Receiver {
     bool invalid = false;
 };
 
-void receive(void* data, size_t start, size_t length, uint32_t category,
-             const char* label, const char* reason, const char* replacement) noexcept {
+void receive(void* data, const BunritsuDiagnostic* d) noexcept {
     auto& r = *static_cast<Receiver*>(data);
     if (r.invalid) return;
-    if (start > r.text.size() || !length || length > r.text.size() - start ||
-        category < 1 || category > 5 || !label || !reason || !replacement ||
-        (!r.results.empty() && start < size_t(r.results.back().end))) {
+    if (!d || d->start > r.text.size() || d->length > r.text.size() - d->start ||
+        d->category < 1 || d->category > 5 || !d->label || !d->reason || !d->code ||
+        d->count > 3 || (d->count && !d->suggestions) ||
+        (!r.results.empty() && d->start < size_t(r.results.back().start))) {
         r.invalid = true;
         return;
     }
     try {
-        r.results.push_back({long(start), long(start + length), category,
-            wide(label), wide(reason), r.text.substr(start, length), wide(replacement)});
+        Issue issue{long(d->start),long(d->start+d->length),d->category,wide(d->label),
+            wide(d->reason),r.text.substr(d->start,d->length),{},wide(d->code),{}};
+        for (size_t i = 0; i < d->count; ++i) issue.candidates.push_back(wide(d->suggestions[i]));
+        if (!issue.candidates.empty()) issue.after=issue.candidates.front();
+        r.results.push_back(std::move(issue));
     } catch (...) {
         r.invalid = true;
     }
 }
 }
 
-bool analyze(const std::wstring& text, uint32_t profile, std::vector<Issue>& results) {
+State analyze(const std::wstring& text, uint32_t profile, bool markdown, std::vector<Issue>& results) {
     results.clear();
-    if (text.size() > LONG_MAX) return false;
+    if (text.size() > LONG_MAX) return State::failed;
     static_assert(sizeof(wchar_t) == sizeof(uint16_t));
     std::vector<uint16_t> units(text.size());
     if (!units.empty()) std::memcpy(units.data(), text.data(), text.size() * sizeof(uint16_t));
     Receiver r{text, results};
-    if (bunritsu_analyze(units.data(), units.size(), profile, receive, &r) || r.invalid) {
+    int status = bunritsu_proofread(units.data(), units.size(), profile, markdown, receive, &r);
+    if (status < 0 || r.invalid) {
         results.clear();
-        return false;
+        return State::failed;
     }
-    return true;
+    return status ? State::partial : State::complete;
 }
 }

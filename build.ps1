@@ -1,7 +1,9 @@
 [CmdletBinding()]
 param(
     [string]$CoreDirectory = (Join-Path $PSScriptRoot '..\bunritsu-core'),
-    [string]$BuildDirectory = (Join-Path $PSScriptRoot 'build')
+    [string]$BuildDirectory = (Join-Path $PSScriptRoot 'build'),
+    [string]$OtakDirectory = (Join-Path $PSScriptRoot '..\otak-lsp'),
+    [string]$RuntimeDirectory
 )
 $ErrorActionPreference = 'Stop'
 if (!(Test-Path -LiteralPath (Join-Path $CoreDirectory 'include\bunritsu.h'))) {
@@ -22,9 +24,15 @@ $ctest = Join-Path (Split-Path -Parent $cmake) 'ctest.exe'
 if ($LASTEXITCODE) { throw 'CMake の構成に失敗しました。' }
 & $cmake --build $BuildDirectory --config Release --parallel 3
 if ($LASTEXITCODE) { throw 'ビルドに失敗しました。' }
+$assets = Join-Path $BuildDirectory 'assets'
+$pack = @((Join-Path $CoreDirectory 'scripts\pack-assets.cjs'), $OtakDirectory, $assets)
+if ($RuntimeDirectory) { $pack += $RuntimeDirectory }
+& node @pack
+if ($LASTEXITCODE) { throw '辞書とモデルの準備に失敗しました。' }
 & $ctest --test-dir $BuildDirectory -C Release --output-on-failure
 if ($LASTEXITCODE) { throw 'テストに失敗しました。' }
 $output = Join-Path $PSScriptRoot 'out'
 [void][IO.Directory]::CreateDirectory($output)
+Copy-Item -LiteralPath $assets -Destination $output -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $BuildDirectory 'Release\bunritsu.exe') -Destination $output
 Write-Output (Join-Path $output 'bunritsu.exe')

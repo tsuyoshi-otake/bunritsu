@@ -1,17 +1,17 @@
 #pragma once
 #include <windows.h>
 #include <richedit.h>
-#include "proof.h"
+#include "worker.h"
 #include <array>
 
 namespace bunritsu {
 enum Action : int {
     New = 100, Open, Save, Quit, Undo, Redo, Cut, Copy, Paste, SelectAll, Check,
-    Previous, Next, Apply, Ignore, Profile, General, Official, Technical, Example,
+    Previous, Next, Apply, Ignore, Profile, General, Official, Technical, PublicRelations, Candidate, Example,
     About, Edit, FirstResult = 500
 };
 
-inline constexpr const wchar_t* profiles[] = { L"一般文", L"公用文", L"技術文書" };
+inline constexpr const wchar_t* profiles[] = { L"一般文", L"告示・通知", L"技術文書", L"解説・広報" };
 inline constexpr const wchar_t* categories[] = {
     L"", L"誤字・脱字", L"重複", L"敬語", L"用字・用語", L"表記ゆれ"
 };
@@ -43,12 +43,16 @@ private:
     uint32_t profile = 0;
     bool internal = false, dirty = false, pending = false, failed = false;
     bool composing = false;
+    bool partial = false;
+    uint64_t revision = 0;
+    Worker worker;
     std::wstring filename, snapshot;
     std::vector<Issue> issues;
     size_t characters = 0;
     int paragraphs = 0;
     std::vector<int> lines;
-    std::vector<long> ignored;
+    struct Skipped { long start; std::wstring code; };
+    std::vector<Skipped> ignored;
     std::wstring newline = L"\r\n";
     bool currentValid() const { return !pending && current >= 0 && current < int(issues.size()); }
     void layout();
@@ -60,9 +64,11 @@ private:
     void load(std::wstring text, std::wstring name);
     void open();
     bool save();
+    void savedAs(std::wstring name);
     bool confirm();
     void changed();
     void check(long from = 0, bool reveal = true, bool keepIgnored = false);
+    void accept(std::optional<Result> result);
     void mark(bool reveal);
     void select(int index, bool reveal = true);
     void apply(bool ignore);

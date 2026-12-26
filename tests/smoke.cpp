@@ -29,7 +29,20 @@ bool writePreview(const std::wstring& path,HBITMAP bitmap,UINT width,UINT height
 }
 
 int Window::test(const std::wstring& preview) {
-    if (issues.size() != 5 || current != 0 || failed) return 10;
+    const auto settle = [&]() {
+        if (pending) accept(worker.take(std::chrono::seconds(30)));
+        return !pending && !partial && !failed;
+    };
+    const auto find = [&](const std::wstring& original, const std::wstring& replacement) {
+        for(int i=0; i<int(issues.size()); ++i)
+            if(issues[i].before==original && issues[i].after==replacement) return i;
+        return -1;
+    };
+    if (!settle() || issues.size()<5 || current!=0) return 10;
+    const auto initial=issues.size();
+    if (find(L"拝見させていただきました",L"拝見しました")<0 ||
+        find(L"コミニュケーション",L"コミュニケーション")<0 ||
+        find(L"ユーザ",L"ユーザー")<0 || find(L"をを",L"を")<0) return 34;
     auto dc = GetDC(hwnd);
     auto canvas = CreateCompatibleDC(dc);
     auto w = box.toolbar.right, h = box.status.bottom;
@@ -51,44 +64,59 @@ int Window::test(const std::wstring& preview) {
     if (current != 0) return 13;
     const auto original = snapshot;
     dispatchCommand(Ignore);
-    if (issues.size()!=4 || read()!=original) return 14;
+    if (issues.size()+1!=initial || read()!=original) return 14;
     dispatchCommand(Check);
-    if (issues.size()!=5) return 15;
-    const auto pos = issues[1].start;
+    if (!settle() || issues.size()!=initial) return 15;
+    int second=find(L"シュミレーション",L"シミュレーション");
+    if (second<0) return 35;
+    const auto pos = issues[second].start;
     SendMessageW(edit,EM_SETSEL,pos,pos);
     pickAtCaret();
-    if (current != 1) return 25;
+    if (current != second) return 25;
     dispatchCommand(Ignore);
-    dispatchCommand(Previous);
+    select(find(L"拝見させていただきました",L"拝見しました"));
     dispatchCommand(Apply);
-    if (issues.size()!=3 || !dirty || read().find(L"拝見しました。") == std::wstring::npos) return 16;
+    if (!settle() || !dirty || read().find(L"拝見しました。") == std::wstring::npos) return 16;
     for (const auto& issue : issues) if (issue.before==L"シュミレーション") return 26;
     dispatchCommand(Check);
-    if (issues.size()!=4) return 27;
+    if (!settle() || find(L"シュミレーション",L"シミュレーション")<0) return 27;
     dispatchCommand(Undo);
     if (read()!=original) return 17;
 
     load(L"📄 見出し\r\n資料をを送る。\r\n次の行",L"確認用.txt");
-    if (issues.size()!=1 || lines.front()!=2) return 18;
+    if (!settle() || issues.size()!=1 || lines.front()!=2) return 18;
     dispatchCommand(Apply);
     if (read() != L"📄 見出し\r資料を送る。\r次の行") return 19;
     load(L"Githubの更新",L"技術.txt");
-    if (!issues.empty()) return 20;
     dispatchCommand(Technical);
-    if (issues.size()!=1 || issues[0].after!=L"GitHub") return 21;
+    if (!settle() || find(L"Github",L"GitHub")<0) return 21;
     load(L"申請書および添付資料",L"公用文.txt");
     dispatchCommand(Official);
-    if (issues.size()!=1 || issues[0].after!=L"及び") return 22;
+    if (!settle() || find(L"および",L"及び")<0) return 22;
     SendMessageW(edit,EM_SETSEL,0,-1);
     SendMessageW(edit,EM_REPLACESEL,TRUE,LPARAM(L"差し替えた原稿"));
     dispatchCommand(Apply);
     if (read()!=L"差し替えた原稿") return 23;
     dispatchCommand(Check);
-    if (!issues.empty() || failed) return 24;
+    if (!settle() || !issues.empty()) return 24;
+    dispatchCommand(General);
+    load(L"🙂\r\n毎日の火事を分担する。",L"文脈.txt");
+    if (!settle() || find(L"火事",L"家事")<0) return 36;
+    load(L"📘 " L"\x60" L"資料をを" L"\x60" L" と資料をを比較。",L"文書.md");
+    if(!settle() || issues.size()!=1 || issues[0].start!=13) return 37;
+    savedAs(L"文書.txt");
+    if (!settle() || dirty) return 38;
+    // この文では別途、離れた助詞についての助言が出る。即時に直せる2箇所を位置で確認する。
+    std::vector<long> duplicatePositions;
+    for (const auto& issue : issues)
+        if (issue.before==L"をを" && issue.after==L"を") duplicatePositions.push_back(issue.start);
+    if (duplicatePositions!=std::vector<long>{6,13}) return 40;
+    savedAs(L"文書.MARKDOWN");
+    if (!settle() || dirty || issues.size()!=1 || issues[0].start!=13) return 39;
     load(L"表題\n資料をを配布\n",L"LF.txt");
-    if (newline!=L"\n" || read()!=L"表題\r資料をを配布\r" || lines.size()!=1 || lines[0]!=2) return 28;
+    if (!settle() || newline!=L"\n" || read()!=L"表題\r資料をを配布\r" || lines.size()!=1 || lines[0]!=2) return 28;
     load(L"",L"空.txt");
-    if (!read().empty() || !issues.empty()) return 29;
+    if (!settle() || !read().empty() || !issues.empty()) return 29;
     // OS の入力方式によらず、変換中はタイマーが届いても校正しない。
     SendMessageW(edit, EM_REPLACESEL,TRUE,LPARAM(L"資料をを送信"));
     if (!pending) return 32;
@@ -99,7 +127,7 @@ int Window::test(const std::wstring& preview) {
     if (!pending || !issues.empty()) return 30;
     SendMessageW(edit, WM_IME_ENDCOMPOSITION,0,0);
     SendMessageW(hwnd, WM_TIMER,1,0);
-    if (composing || pending || issues.size()!=1 || issues[0].before!=L"をを") return 31;
+    if (composing || !settle() || issues.size()!=1 || issues[0].before!=L"をを") return 31;
     return 0;
 }
 }

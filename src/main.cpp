@@ -50,7 +50,9 @@ HMENU makeMenu() {
             {Check, L"校正を開始(&C)\tF5"},
             {Next, L"次の指摘(&N)\tF7"}, {Previous, L"前の指摘(&P)\tShift+F7"},
             {Apply, L"修正する(&A)\tCtrl+Enter"}, {Ignore, L"見送る(&I)\tCtrl+I"},
-            separator, {General, profiles[0]}, {Official, profiles[1]}, {Technical, profiles[2]}
+            {Candidate, L"次の候補(&V)\tCtrl+J"},
+            separator, {General, profiles[0]}, {Official, profiles[1]}, {Technical, profiles[2]},
+            {PublicRelations, profiles[3]}
         }) &&
         addMenu(bar, L"ヘルプ(&H)", {{About, L"文律のバージョン情報(&A)"}})) return bar;
     DestroyMenu(bar);
@@ -65,7 +67,7 @@ HACCEL shortcuts() {
         {ctrl, 'C', Copy}, {ctrl, 'V', Paste}, {ctrl, 'A', SelectAll},
         {FVIRTKEY, VK_F5, Check}, {FVIRTKEY, VK_F7, Next},
         {FVIRTKEY | FSHIFT, VK_F7, Previous},
-        {ctrl, VK_RETURN, Apply}, {ctrl, 'I', Ignore}
+        {ctrl, VK_RETURN, Apply}, {ctrl, 'I', Ignore}, {ctrl, 'J', Candidate}
     };
     return CreateAcceleratorTableW(keys, static_cast<int>(std::size(keys)));
 }

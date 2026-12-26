@@ -8,7 +8,7 @@
 #include <tom.h>
 #include <algorithm>
 #include <filesystem>
-#include <unordered_set>
+#include <set>
 
 namespace bunritsu {
 namespace {
@@ -23,7 +23,12 @@ constexpr auto sample =
     L"準備のため、金曜日までに参加人数ををお知らせください。\r"
     L"ご協力のほど、よろしくお願いいたします。";
 constexpr UINT_PTR refresh = 1;
-const wchar_t formats[] = L"テキスト・Markdown (*.txt;*.md)\0*.txt;*.md\0すべてのファイル\0*.*\0";
+const wchar_t formats[] = L"テキスト・Markdown (*.txt;*.md;*.markdown)\0*.txt;*.md;*.markdown\0すべてのファイル\0*.*\0";
+
+bool isMarkdown(const std::wstring& name) {
+    const auto ext = std::filesystem::path(name).extension().wstring();
+    return !_wcsicmp(ext.c_str(), L".md") || !_wcsicmp(ext.c_str(), L".markdown");
+}
 
 void selectRange(HWND edit, long start, long end) {
     CHARRANGE range{start, end};
@@ -155,11 +160,18 @@ bool Window::save() {
         MessageBoxW(hwnd,error.c_str(),L"原稿を保存できません",MB_ICONWARNING);
         return false;
     }
-    filename = std::filesystem::path(path.data()).filename().wstring();
+    savedAs(std::filesystem::path(path.data()).filename().wstring());
+    return true;
+}
+
+void Window::savedAs(std::wstring name) {
+    const bool formatChanged = isMarkdown(filename) != isMarkdown(name);
+    filename = std::move(name);
     dirty = false;
     title();
-    InvalidateRect(hwnd, nullptr, FALSE);
-    return true;
+    // 名前を付けて保存すると、本文が同じでもコードや見出しの扱いが変わる。
+    if (formatChanged) check(0, false);
+    else InvalidateRect(hwnd, nullptr, FALSE);
 }
 bool Window::confirm() {
     if (!dirty) return true;
@@ -170,6 +182,7 @@ bool Window::confirm() {
 
 void Window::changed() {
     if (internal) return;
+    ++revision;
     if (!dirty) { dirty = true; title(); }
     pending = true;
     current = -1;
@@ -185,25 +198,47 @@ void Window::check(long from, bool reveal, bool keepIgnored) {
         pending = true;
         return;
     }
-    pending = false;
+    pending = true;
+    failed = partial = false;
+    current = -1;
+    issues.clear();
+    lines.clear();
     snapshot = read();
-    failed = !analyze(snapshot,profile,issues);
-    // 意図した単一置換のときだけ、移動量が既知の見送り位置を引き継ぐ。
     if (!keepIgnored) ignored.clear();
+    try {
+        worker.submit(hwnd,{snapshot,profile,isMarkdown(filename),++revision,from,reveal});
+    } catch (...) {
+        pending=false;
+        failed=true;
+    }
+    InvalidateRect(hwnd,nullptr,FALSE);
+}
+
+void Window::accept(std::optional<Result> result) {
+    if (!result || result->revision!=revision || !pending || composing) return;
+    if (snapshot!=read()) { changed(); return; }
+    pending=false;
+    failed=result->state==State::failed;
+    partial=result->state==State::partial;
+    issues=std::move(result->issues);
+    const auto from=result->from;
+    // 意図した単一置換のときだけ、移動量が既知の見送り位置を引き継ぐ。
     if (!ignored.empty()) {
-        const std::unordered_set<long> skipped(ignored.begin(),ignored.end());
-        std::erase_if(issues,[&](const Issue& i){ return skipped.contains(i.start); });
+        std::set<std::pair<long,std::wstring>> skipped;
+        for (const auto& s:ignored) skipped.emplace(s.start,s.code);
+        std::erase_if(issues,[&](const Issue& i){ return skipped.contains({i.start,i.code}); });
     }
     long line = 1;
     characters = 0;
     lines.clear();
     for (size_t pos = 0; pos < snapshot.size(); ++pos) {
-        if (lines.size() < issues.size() && long(pos) == issues[lines.size()].start)
+        while (lines.size() < issues.size() && long(pos) == issues[lines.size()].start)
             lines.push_back(line);
         wchar_t c = snapshot[pos];
         if (c == L'\r') ++line;
         else if (!IS_LOW_SURROGATE(c)) ++characters;
     }
+    lines.resize(issues.size(),line);
     paragraphs = line;
     top = 0;
     current = issues.empty() ? -1 : 0;
@@ -213,7 +248,7 @@ void Window::check(long from, bool reveal, bool keepIgnored) {
         if (it != issues.end()) current = int(it - issues.begin());
     }
     if (current >= box.rows) top = current - box.rows + 1;
-    mark(reveal);
+    mark(result->reveal);
 }
 
 void Window::mark(bool reveal) {
@@ -237,8 +272,13 @@ void Window::mark(bool reveal) {
         const int begin = issues.size() <= 300 ? 0 : std::max(0, current - 75);
         const int end = std::min(int(issues.size()),begin + 300);
         for (int i = begin; i < end; ++i) {
+            if (i == current || issues[i].start == issues[i].end) continue;
             selectRange(edit,issues[i].start,issues[i].end);
-            decorate(edit, i == current);
+            decorate(edit,false);
+        }
+        if (currentValid() && issues[current].start!=issues[current].end) {
+            selectRange(edit,issues[current].start,issues[current].end);
+            decorate(edit,true);
         }
         selectRange(edit,original.cpMin,original.cpMax);
         doc->Undo(tomResume,nullptr);
@@ -266,7 +306,7 @@ void Window::apply(bool ignore) {
     if (!currentValid()) return;
     if (snapshot != read()) { check(0,false); return; }
     if (ignore) {
-        ignored.push_back(issues[current].start);
+        ignored.push_back({issues[current].start,issues[current].code});
         issues.erase(issues.begin()+current);
         lines.erase(lines.begin()+current);
         current = std::min(current, int(issues.size()) - 1);
@@ -275,17 +315,19 @@ void Window::apply(bool ignore) {
         return;
     }
     const Issue issue = issues[current];
+    if (issue.candidates.empty()) return;
     selectRange(edit,issue.start,issue.end);
     SendMessageW(edit, EM_STOPGROUPTYPING,0,0);
     SendMessageW(edit, EM_REPLACESEL,TRUE,LPARAM(issue.after.c_str()));
     const auto delta = long(issue.after.size()) - (issue.end - issue.start);
-    for (auto& offset : ignored) if (offset >= issue.end) offset += delta;
+    std::erase_if(ignored,[&](const auto& s){return issue.start<=s.start && s.start<issue.end;});
+    for (auto& s : ignored) if (s.start >= issue.end) s.start += delta;
     check(issue.start + long(issue.after.size()),true,true);
     SetFocus(edit);
 }
 
 void Window::run(int command) {
-    if (composing && (command >= FirstResult || (command >= Check && command <= Technical))) return;
+    if (composing && (command >= FirstResult || (command >= Check && command <= Candidate))) return;
     if (command >= FirstResult) { select(command - FirstResult); return; }
     switch (command) {
     case New: if (confirm()) load(L"",L"無題.txt"); break;
@@ -304,13 +346,21 @@ void Window::run(int command) {
     case Check: check(); break;
     case Apply: apply(false); break;
     case Ignore: apply(true); break;
-    case General: case Official: case Technical:
+    case Candidate:
+        if (currentValid() && issues[current].candidates.size()>1) {
+            auto& item=issues[current];
+            std::rotate(item.candidates.begin(),item.candidates.begin()+1,item.candidates.end());
+            item.after=item.candidates.front();
+            InvalidateRect(hwnd,nullptr,FALSE);
+        }
+        break;
+    case General: case Official: case Technical: case PublicRelations:
         profile = command - General;
         check();
         break;
     case Profile: {
         HMENU menu = CreatePopupMenu();
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < 4; ++i)
             AppendMenuW(menu, i == int(profile) ? MF_CHECKED : MF_STRING,General + i,profiles[i]);
         POINT pt{box.toolbar.right-px(290),box.toolbar.bottom-px(9)};
         ClientToScreen(hwnd,&pt);
@@ -319,8 +369,8 @@ void Window::run(int command) {
         break;
     }
     case About:
-        MessageBoxW(hwnd, L"文律（ぶんりつ）  0.1.0\n日本語の文章校正・校閲\n\n"
-            L"原稿はこの端末で処理します。\n初期版では一部の表記と誤記を確認できます。",
+        MessageBoxW(hwnd, L"文律（ぶんりつ）  0.2.0\n日本語の文章校正・校閲\n\n"
+            L"原稿は端末内で処理します。\n推測による候補は内容を確認してから適用してください。",
             L"文律について",MB_OK | MB_ICONINFORMATION);
         break;
     }
@@ -331,8 +381,8 @@ void Window::pickAtCaret() {
     CHARRANGE range{};
     SendMessageW(edit,EM_EXGETSEL,0,LPARAM(&range));
     if (range.cpMin != range.cpMax) return;
-    auto found = std::partition_point(issues.begin(),issues.end(),
-        [range](const Issue& issue){ return issue.end <= range.cpMin; });
+    auto found = std::find_if(issues.begin(),issues.end(),
+        [range](const Issue& issue){ return issue.start <= range.cpMin && issue.end > range.cpMin; });
     if (found != issues.end() && found->start <= range.cpMin)
         select(int(found-issues.begin()),false);
 }
@@ -424,9 +474,12 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
         break;
     case WM_INITMENUPOPUP: {
         auto menu = reinterpret_cast<HMENU>(w);
-        CheckMenuRadioItem(menu,General,Technical,General + profile,MF_BYCOMMAND);
-        for (int cmd : {Previous,Next,Apply,Ignore})
+        CheckMenuRadioItem(menu,General,PublicRelations,General + profile,MF_BYCOMMAND);
+        for (int cmd : {Previous,Next,Ignore})
             EnableMenuItem(menu,cmd,MF_BYCOMMAND | (currentValid() ? MF_ENABLED : MF_GRAYED));
+        const size_t count=currentValid() ? issues[current].candidates.size() : 0;
+        EnableMenuItem(menu,Apply,MF_BYCOMMAND | (count ? MF_ENABLED : MF_GRAYED));
+        EnableMenuItem(menu,Candidate,MF_BYCOMMAND | (count>1 ? MF_ENABLED : MF_GRAYED));
         return 0;
     }
     case WM_COMMAND:
@@ -446,7 +499,8 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
         return 0;
     case WM_TIMER: if (w == refresh && pending && !composing) check(0,false); return 0;
     case WM_CLOSE: if (confirm()) DestroyWindow(hwnd); return 0;
-    case WM_DESTROY: KillTimer(hwnd,refresh); PostQuitMessage(0); return 0;
+    case Worker::ready: accept(worker.take()); return 0;
+    case WM_DESTROY: KillTimer(hwnd,refresh); worker.stop(); PostQuitMessage(0); return 0;
     }
     return DefWindowProcW(hwnd,msg,w,l);
 }
