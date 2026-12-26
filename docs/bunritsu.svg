@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <title>文律</title>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#B83F32"/>
+  <g fill="#fff">
+    <path d="M 27 10.5 L 33 8.5 L 36.5 15 L 30.5 17 Z"/>
+    <path d="M 11 19 L 53 19 L 53 24 L 11 24 Z"/>
+    <path d="M 39 23 L 46 23 C 42 38 30 48 13 54 L 10 48 C 26 43 36 35 39 23 Z"/>
+    <path d="M 18 27 L 24.5 27 C 29 37 39 44 54 48 L 50.5 54 C 34 49 23 40 18 27 Z"/>
+  </g>
+</svg>

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Windows 用の日本語校正・校閲アプリ「文律」の操作ガイド。インストール、原稿の開き方、4種類の校正基準、修正と見送り、保存方法、キーボード操作を実画面とともに紹介します。">
+  <title>文律の使い方｜Windows 版 操作ガイド</title>
+  <link rel="icon" href="bunritsu.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="manual.css">
+</head>
+<body id="top">
+  <a class="skip" href="#start">本文へ移動</a>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="#top">
+        <img src="bunritsu.svg" width="36" height="36" alt="">
+        文律<span>操作ガイド</span>
+      </a>
+      <nav aria-label="よく使う項目">
+        <a href="#contents">目次</a>
+        <a class="wide" href="#keys">ショートカット</a>
+        <a class="wide" href="#help">困ったとき</a>
+        <a class="download" href="https://github.com/tsuyoshi-otake/bunritsu/releases/latest">
+          ダウンロード
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16">
+            <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          </svg>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap" id="start">
+    <div class="intro">
+      <div class="quick">
+        <p class="edition">Windows x64 <span>v0.2.1</span></p>
+        <h1>文律の使い方</h1>
+        <p>文律（ぶんりつ）は、日本語の原稿と校正結果を並べて、修正する箇所を一つずつ選べるアプリです。原稿の解析はパソコン内で完結します。</p>
+        <h2>サンプルで試す</h2>
+        <ol class="steps">
+          <li>文律を起動し、サンプル原稿の右側に「校正結果」が出るまで待ちます。</li>
+          <li>原稿の「シュミレーション」の下線をクリックし、右下の修正候補を確認します。</li>
+          <li>「修正する」を押すと、選んだ箇所が「シミュレーション」に変わります。</li>
+        </ol>
+        <a class="forward" href="#install">初めての方はインストールから<span aria-hidden="true">↓</span></a>
+      </div>
+      <figure>
+        <a class="screenshot" href="bunritsu.png">
+          <img src="bunritsu.png" width="1220" height="770" alt="文律の校正画面。左に体験会の案内、右に指摘一覧。敬語の「拝見させていただき」を選ぶと、右下に「拝見し」という候補と理由が表示されている。">
+          <span>画面を原寸で見る <span aria-hidden="true">↗</span></span>
+        </a>
+        <figcaption>左が原稿、右上が指摘一覧、右下が選んだ指摘の詳細です。</figcaption>
+      </figure>
+    </div>
+
+    <div class="guide">
+      <nav id="contents" aria-label="操作ガイドの目次">
+        <h2>目次</h2>
+        <ol>
+          <li><a href="#install">インストール</a></li>
+          <li><a href="#open">原稿を開く</a></li>
+          <li><a href="#profiles">校正基準を選ぶ</a></li>
+          <li><a href="#review">修正候補と助言</a></li>
+          <li><a href="#save">見送りと保存</a></li>
+          <li><a href="#keys">キーボード操作</a></li>
+          <li><a href="#update">アップデート</a></li>
+          <li><a href="#help">困ったとき</a></li>
+        </ol>
+      </nav>
+
+      <div class="chapters">
+        <section id="install">
+          <h2>インストール</h2>
+          <p>Windows 10 以降の x64 版に対応しています。辞書と校正用のモデルはインストーラーに含まれています。</p>
+          <ol class="steps">
+            <li><a href="https://github.com/tsuyoshi-otake/bunritsu/releases/latest">GitHub のリリースページ</a>を開きます。</li>
+            <li>「Assets」から <code>bunritsu-0.2.1-setup-x64.exe</code> をダウンロードします。</li>
+            <li>ダウンロードしたファイルを開き、画面に沿ってインストールします。</li>
+            <li>デスクトップの「文律」をダブルクリックします。ショートカットの作成を外した場合はスタートメニューで「文律」を選びます。</li>
+          </ol>
+          <p class="note">サンプルをもう一度試すには、「ファイル」メニューから「サンプル原稿を開く」を選びます。</p>
+        </section>
+
+        <section id="open">
+          <h2>原稿を開く</h2>
+          <p>画面上部の<strong>「開く」</strong>からファイルを選びます。文章を貼り付けて試すときは、<strong>「新規」</strong>で空の原稿を作り、左の編集欄に貼り付けます。</p>
+          <dl class="rows">
+            <div>
+              <dt>テキスト</dt>
+              <dd><code>.txt</code> などの UTF-8 テキストを開けます。BOM 付きにも対応し、ファイルの上限は 4 MiB です。</dd>
+            </div>
+            <div>
+              <dt>Markdown</dt>
+              <dd><code>.md</code> と <code>.markdown</code> は、見出しや表も含めて校正します。コードなどは校正の対象から外れます。</dd>
+            </div>
+            <div>
+              <dt>Word の原稿</dt>
+              <dd>Word で本文をコピーし、新規原稿に貼り付けます。文字の装飾や図は引き継がれません。校正後は必要な箇所を Word に戻してください。</dd>
+            </div>
+          </dl>
+          <p>入力を止めて約0.4秒後に、自動で校正が始まります。日本語の変換中は、文字を確定するまで校正を待ちます。</p>
+        </section>
+
+        <section id="profiles">
+          <h2>校正基準を選ぶ</h2>
+          <p>画面右上の<strong>「校正基準」</strong>の横にある基準名をクリックします。基準を切り替えると、原稿全体をその基準で校正し直します。</p>
+          <dl class="rows">
+            <div>
+              <dt>一般文</dt>
+              <dd>メール、案内状、報告書などに。敬語や誤字脱字、表記の揺れを確認します。迷ったときはここから始めてください。</dd>
+            </div>
+            <div>
+              <dt>告示・通知</dt>
+              <dd>行政機関の告示や通知文に。公用文の用字や送り仮名を確認したいときに選びます。</dd>
+            </div>
+            <div>
+              <dt>技術文書</dt>
+              <dd>仕様書、設計書、操作手順書などに。技術用語の取り違えや英単語の綴りも確認します。</dd>
+            </div>
+            <div>
+              <dt>解説・広報</dt>
+              <dd>市民向けのお知らせ、広報誌、制度の解説などに。読者に伝わりやすい漢字や仮名の使い方を確認します。</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section id="review">
+          <h2>修正候補と助言</h2>
+          <p>原稿の下線か右の一覧をクリックすると、該当箇所が強調されます。右下の理由を読み、前後の文に合う表現を選びます。</p>
+          <h3>「修正候補」が表示されたら</h3>
+          <p>「修正する」で選んだ箇所だけを置き換えます。候補が複数あるときは「次候補」か <kbd>Ctrl</kbd>＋<kbd>J</kbd> で順番に確認できます。「削除」と表示された候補を適用すると、該当する文字が消えます。</p>
+          <h3>「確認事項」が表示されたら</h3>
+          <p>表記をそろえる手順など、書き直すときの助言です。助言の文章が原稿に入ることはありません。必要なら左の原稿を直接編集します。助言が複数ある場合も「次候補」で切り替えられます。</p>
+          <p class="note">意図と違う修正をしたときは、画面上部の「元に戻す」か <kbd>Ctrl</kbd>＋<kbd>Z</kbd> で取り消せます。</p>
+        </section>
+
+        <section id="save">
+          <h2>見送りと保存</h2>
+          <h3>元の表現を残す</h3>
+          <p>固有名詞や引用など、原文を残したい場合は<strong>「見送る」</strong>を押します。本文は変わらず、選んだ指摘が一覧から消えます。ほかの箇所に修正候補を適用しても、見送りは維持されます。</p>
+          <p>見送った指摘を再び確認するには、「校正開始」か <kbd>F5</kbd> で原稿全体を校正します。原稿を直接編集したときや、校正基準を切り替えたときにも見送りは解除されます。</p>
+          <h3>校正した原稿を保存する</h3>
+          <p>「未保存」と表示されているときは、編集内容がファイルに反映されていません。<strong>「保存」</strong>か <kbd>Ctrl</kbd>＋<kbd>S</kbd> で、毎回、保存先とファイル名を指定します。元のファイルを残すには別の名前を付けます。</p>
+          <p>保存形式は BOM なしの UTF-8 です。改行は原稿に最初に現れた形式にそろい、新規原稿では CRLF になります。拡張子を <code>.txt</code> から <code>.md</code> に変えて保存すると、Markdown として校正し直します。</p>
+        </section>
+
+        <section id="keys">
+          <h2>キーボード操作</h2>
+          <p><kbd>F7</kbd> を押すたびに次の指摘に進み、最後まで進むと先頭に戻ります。指摘を移動するだけでは、原稿は変わりません。</p>
+          <table>
+            <thead>
+              <tr><th scope="col">操作</th><th scope="col">キー</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">原稿全体を校正</th><td><kbd>F5</kbd></td></tr>
+              <tr><th scope="row">次の指摘</th><td><kbd>F7</kbd></td></tr>
+              <tr><th scope="row">前の指摘</th><td><kbd>Shift</kbd>＋<kbd>F7</kbd></td></tr>
+              <tr><th scope="row">次の候補・助言</th><td><kbd>Ctrl</kbd>＋<kbd>J</kbd></td></tr>
+              <tr><th scope="row">修正する</th><td><kbd>Ctrl</kbd>＋<kbd>Enter</kbd></td></tr>
+              <tr><th scope="row">見送る</th><td><kbd>Ctrl</kbd>＋<kbd>I</kbd></td></tr>
+            </tbody>
+            <tbody>
+              <tr><th scope="row">新規作成</th><td><kbd>Ctrl</kbd>＋<kbd>N</kbd></td></tr>
+              <tr><th scope="row">開く</th><td><kbd>Ctrl</kbd>＋<kbd>O</kbd></td></tr>
+              <tr><th scope="row">名前を付けて保存</th><td><kbd>Ctrl</kbd>＋<kbd>S</kbd></td></tr>
+              <tr><th scope="row">元に戻す</th><td><kbd>Ctrl</kbd>＋<kbd>Z</kbd></td></tr>
+              <tr><th scope="row">やり直す</th><td><kbd>Ctrl</kbd>＋<kbd>Y</kbd></td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="update">
+          <h2>アップデート</h2>
+          <ol class="steps">
+            <li>画面上部の<strong>「アップデート」</strong>を押します。画面の幅によっては「更新」と表示されます。「ヘルプ」メニューの「アップデートを確認」も使えます。</li>
+            <li>新しい安定版があると、現在の版、更新先の版、ダウンロード容量が表示されます。「はい」を選ぶと取得を開始します。</li>
+            <li>ダウンロードが完了したら、インストーラーの起動を確認します。編集中の原稿がある場合は保存先を指定します。保存を取り消すと更新も中止します。</li>
+            <li>文律が終了したら、セットアップ画面でインストールを完了します。版は「ヘルプ」の「文律のバージョン情報」で確認できます。</li>
+          </ol>
+          <p class="note">更新を確認するときは GitHub に接続します。校正中の原稿は送信しません。取得に失敗した場合は、<a href="#install">初回と同じ手順</a>で最新版を上書きインストールできます。</p>
+        </section>
+
+        <section id="help">
+          <h2>困ったとき</h2>
+          <h3>「修正する」が押せない</h3>
+          <p>日本語の変換を確定し、一覧で指摘を選びます。右下が「確認事項」の場合、置換できる候補がないため「修正する」は使えません。<a href="#review">助言を参考に本文を編集</a>してください。</p>
+          <h3>「一部のみ校正・辞書とモデルを確認」と表示される</h3>
+          <p>辞書やモデルを読み込めず、一部の校正機能が使えない状態です。実行ファイルと同じ場所に <code>assets</code> フォルダーがあるか確認します。ファイルが足りない場合は、原稿を保存して文律を閉じ、<a href="#install">インストール</a>し直してください。</p>
+          <h3>一覧の行番号が画面の行数と合わない</h3>
+          <p>行番号は原稿中の改行で数えます。画面の幅で折り返した行は含みません。指摘が300件を超えると、下線は選んだ指摘の周辺に絞られます。一覧で指摘を選んで位置を確認してください。</p>
+          <h3>原稿を開けない、保存できない</h3>
+          <p>UTF-8 で 4 MiB 以内のテキストか確認します。大きな原稿は章ごとに分けてください。保存できない場合は、他のアプリで開いているファイルを閉じ、書き込みができるフォルダーに別名で保存します。</p>
+          <h3>原稿は外部に送信される？</h3>
+          <p>文律はパソコン内で校正します。原稿をこのサイトや GitHub に送信しません。問い合わせの際にも、機密情報や個人情報を含む原稿は公開しないでください。</p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <span>文律　Windows 版 v0.2.1</span>
+      <a href="#top">ページの先頭へ <span aria-hidden="true">↑</span></a>
+    </div>
+  </footer>
+</body>
+</html>
