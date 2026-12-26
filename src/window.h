@@ -2,13 +2,15 @@
 #include <windows.h>
 #include <richedit.h>
 #include "worker.h"
+#include "update.h"
 #include <array>
+#include <future>
 
 namespace bunritsu {
 enum Action : int {
     New = 100, Open, Save, Quit, Undo, Redo, Cut, Copy, Paste, SelectAll, Check,
     Previous, Next, Apply, Ignore, Profile, General, Official, Technical, PublicRelations, Candidate, Example,
-    About, Edit, FirstResult = 500
+    About, Edit, Update, FirstResult = 500
 };
 
 inline constexpr const wchar_t* profiles[] = { L"一般文", L"告示・通知", L"技術文書", L"解説・広報" };
@@ -46,6 +48,18 @@ private:
     bool partial = false;
     uint64_t revision = 0;
     Worker worker;
+    // 更新結果は処理終了後に UI スレッドだけが受け取る。ワーカーは原稿やウィンドウを参照しない。
+    struct UpdateResult {
+        UpdateRelease release;
+        UpdateFile file;
+        std::wstring error;
+    };
+    std::future<UpdateResult> updateJob;
+    std::stop_source stopUpdate;
+    bool downloading = false;
+    static constexpr UINT_PTR updateTimer = 2;
+    void beginUpdate(UpdateRelease release = {});
+    void receiveUpdate();
     std::wstring filename, snapshot;
     std::vector<Issue> issues;
     size_t characters = 0;

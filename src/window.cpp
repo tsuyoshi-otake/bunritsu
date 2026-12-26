@@ -331,6 +331,7 @@ void Window::run(int command) {
     if (composing && (command >= FirstResult || (command >= Check && command <= Candidate))) return;
     if (command >= FirstResult) { select(command - FirstResult); return; }
     switch (command) {
+    case Update: if (!composing && !updateJob.valid()) beginUpdate(); break;
     case New: if (confirm()) load(L"",L"無題.txt"); break;
     case Example: if (confirm()) load(sample,L"体験会のご案内（サンプル）.txt"); break;
     case Open: open(); break;
@@ -371,7 +372,7 @@ void Window::run(int command) {
         break;
     }
     case About:
-        MessageBoxW(hwnd, L"文律（ぶんりつ）  0.2.0\n日本語の文章校正・校閲\n\n"
+        MessageBoxW(hwnd, L"文律（ぶんりつ）  " BUNRITSU_VERSION L"\n日本語の文章校正・校閲\n\n"
             L"原稿は端末内で処理します。\n推測による候補は内容を確認してから適用してください。",
             L"文律について",MB_OK | MB_ICONINFORMATION);
         break;
@@ -476,6 +477,7 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
         break;
     case WM_INITMENUPOPUP: {
         auto menu = reinterpret_cast<HMENU>(w);
+        EnableMenuItem(menu,Update,MF_BYCOMMAND | (updateJob.valid() ? MF_GRAYED : MF_ENABLED));
         CheckMenuRadioItem(menu,General,PublicRelations,General + profile,MF_BYCOMMAND);
         for (int cmd : {Previous,Next,Ignore})
             EnableMenuItem(menu,cmd,MF_BYCOMMAND | (currentValid() ? MF_ENABLED : MF_GRAYED));
@@ -499,10 +501,19 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
     case WM_APP+1:
         pickAtCaret();
         return 0;
-    case WM_TIMER: if (w == refresh && pending && !composing) check(0,false); return 0;
+    case WM_TIMER:
+        if (w == refresh && pending && !composing) check(0,false);
+        if (w == updateTimer && !composing && IsWindowEnabled(hwnd)) receiveUpdate();
+        return 0;
     case WM_CLOSE: if (confirm()) DestroyWindow(hwnd); return 0;
     case Worker::ready: accept(worker.take()); return 0;
-    case WM_DESTROY: KillTimer(hwnd,refresh); worker.stop(); PostQuitMessage(0); return 0;
+    case WM_DESTROY:
+        KillTimer(hwnd,refresh);
+        KillTimer(hwnd,updateTimer);
+        stopUpdate.request_stop();
+        worker.stop();
+        PostQuitMessage(0);
+        return 0;
     }
     return DefWindowProcW(hwnd,msg,w,l);
 }

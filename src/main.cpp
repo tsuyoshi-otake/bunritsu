@@ -54,7 +54,8 @@ HMENU makeMenu() {
             separator, {General, profiles[0]}, {Official, profiles[1]}, {Technical, profiles[2]},
             {PublicRelations, profiles[3]}
         }) &&
-        addMenu(bar, L"ヘルプ(&H)", {{About, L"文律のバージョン情報(&A)"}})) return bar;
+        addMenu(bar, L"ヘルプ(&H)", {{Update, L"アップデートを確認(&U)"}, separator,
+            {About, L"文律のバージョン情報(&A)"}})) return bar;
     DestroyMenu(bar);
     return nullptr;
 }
@@ -108,6 +109,7 @@ int run(HINSTANCE instance, int show, bool selfTest, const std::wstring& preview
         DestroyWindow(hwnd);
         return result;
     }
+    cleanupUpdates();
     HACCEL keys = shortcuts();
     if (!keys) {
         DestroyWindow(hwnd);

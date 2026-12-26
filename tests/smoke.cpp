@@ -48,6 +48,30 @@ int Window::test(const std::wstring& preview) {
     auto w = box.toolbar.right, h = box.status.bottom;
     auto bitmap = CreateCompatibleBitmap(dc,w,h);
     auto saved = SelectObject(canvas,bitmap);
+    // 通信せずに通常幅と最小幅のボタン、更新処理中の二重操作防止を確認する。
+    const auto updateButton = [&](int width, bool enabled) {
+        box.toolbar.right = px(width);
+        paint(canvas);
+        const int profileLeft = box.toolbar.right - px(294);
+        for (const auto& button : buttons) {
+            if (button.command != Update) continue;
+            const auto r = button.rect;
+            return r.right < profileLeft && r.left > px(450) && r.left < r.right &&
+                hit({(r.left+r.right)/2, (r.top+r.bottom)/2}) == (enabled ? Update : 0) &&
+                hit({profileLeft+1, px(30)}) == Profile;
+        }
+        return false;
+    };
+    wchar_t label[64]{};
+    bool ready = GetMenuStringW(GetMenu(hwnd),Update,label,64,MF_BYCOMMAND)>0 &&
+        std::wstring_view(label).starts_with(L"アップデート") &&
+        updateButton(1220,true) && updateButton(876,true) && updateButton(945,true);
+    std::promise<UpdateResult> inFlight;
+    updateJob = inFlight.get_future();
+    ready = ready && updateButton(1220,false) && updateButton(876,false);
+    inFlight.set_value(UpdateResult{});
+    updateJob.get();
+    box.toolbar.right = w;
     paint(canvas);
     SetViewportOrgEx(canvas,box.editor.left,box.editor.top,nullptr);
     SendMessageW(edit,WM_PRINTCLIENT,WPARAM(canvas),PRF_CLIENT | PRF_ERASEBKGND);
@@ -57,6 +81,7 @@ int Window::test(const std::wstring& preview) {
     DeleteDC(canvas);
     ReleaseDC(hwnd,dc);
     if (!ok) return 11;
+    if (!ready) return 45;
     auto dispatchCommand = [&](int id){SendMessageW(hwnd,WM_COMMAND,id,0);};
     dispatchCommand(Next);
     if (current != 1) return 12;

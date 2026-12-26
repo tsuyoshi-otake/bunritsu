@@ -15,15 +15,29 @@ add_custom_target(core
           --target-dir "${CMAKE_CURRENT_BINARY_DIR}/rust"
   BYPRODUCTS "${CORE_LIB}"
   VERBATIM)
-add_executable(bunritsu WIN32 src/main.cpp src/proof.cpp src/worker.cpp src/document_io.cpp src/window.cpp src/ui.cpp src/app.rc tests/smoke.cpp)
-add_dependencies(bunritsu core)
-target_include_directories(bunritsu PRIVATE "${BUNRITSU_CORE_DIR}/include" src assets)
-target_link_libraries(bunritsu PRIVATE "${CORE_LIB}" comctl32 comdlg32 ole32 oleaut32 uuid
+add_library(updater STATIC src/update.cpp)
+target_include_directories(updater PUBLIC src)
+target_link_libraries(updater PUBLIC windowsapp bcrypt advapi32 ole32 shell32)
+# 計測用にも同じ編集画面と校正処理をリンクし、試験の入口だけを交換する。
+add_library(editor OBJECT src/main.cpp src/proof.cpp src/worker.cpp src/document_io.cpp
+  src/window.cpp src/window_update.cpp src/ui.cpp)
+add_dependencies(editor core)
+target_compile_definitions(editor PRIVATE "BUNRITSU_VERSION=L\"${PROJECT_VERSION}\"")
+target_include_directories(editor PUBLIC "${BUNRITSU_CORE_DIR}/include" src assets)
+target_link_libraries(editor PUBLIC updater "${CORE_LIB}" comctl32 comdlg32 ole32 oleaut32 uuid
   gdi32 user32 shell32 advapi32 bcrypt ntdll userenv ws2_32 dbghelp windowscodecs)
-target_link_options(bunritsu PRIVATE /MANIFEST:EMBED
+target_link_options(editor INTERFACE /MANIFEST:EMBED
   "/MANIFESTINPUT:${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest")
+add_executable(bunritsu WIN32 src/app.rc tests/smoke.cpp)
+target_link_libraries(bunritsu PRIVATE editor)
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(timing WIN32 EXCLUDE_FROM_ALL src/app.rc tests/timing.cpp)
+  target_link_libraries(timing PRIVATE editor psapi)
+  add_executable(update_test tests/update_test.cpp)
+  target_link_libraries(update_test PRIVATE updater)
+  add_test(NAME update_protocol COMMAND update_test)
+  set_tests_properties(update_protocol PROPERTIES TIMEOUT 30)
   add_executable(document_io_test tests/document_io_test.cpp src/document_io.cpp)
   target_include_directories(document_io_test PRIVATE src)
   add_test(NAME utf8_files COMMAND document_io_test)

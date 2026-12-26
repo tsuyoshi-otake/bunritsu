@@ -132,10 +132,17 @@ void Window::paint(HDC dc) {
     button(rect(px(225),px(12),81,40),Open,L"開く",L"\uE838");
     button(rect(px(306),px(12),81,40),Save,L"保存",L"\uE74E");
     g.fill({px(398),px(17),px(398)+1,h-px(17)},edge);
-    button(rect(px(411),px(12),112,40),Undo,L"元に戻す",L"\uE7A7",false,false,
-        SendMessageW(edit,EM_CANUNDO,0,0)!=0);
     const int x = w - px(294);
-    if (x >= px(617)) g.text(rect(x-px(79),0,75,63),L"校正基準",14,muted);
+    // 最小幅では「元に戻す」をアイコンだけにし、校正基準との重なりを防ぐ。
+    const bool narrow = x < px(602);
+    button(rect(px(411),px(12),narrow ? 40 : 112,40),Undo,narrow ? L"" : L"元に戻す",L"\uE7A7",
+        false,false,SendMessageW(edit,EM_CANUNDO,0,0)!=0);
+    const bool compact = x < px(677);
+    const wchar_t* action = !updateJob.valid() ? (compact ? L"更新" : L"アップデート") :
+        (downloading ? (compact ? L"取得中" : L"ダウンロード中") : L"確認中");
+    button(rect(px(narrow ? 458 : 530),px(12),compact ? 65 : 144,40),Update,action,compact ? nullptr : L"\uE895",
+        false,true,!updateJob.valid());
+    if (x >= px(755)) g.text(rect(x-px(79),0,75,63),L"校正基準",14,muted);
     RECT choice = rect(x,px(13),132,38);
     buttons.push_back({choice,Profile,true});
     g.panel(choice,hovered==Profile ? light : paperWhite,edge);
