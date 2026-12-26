@@ -3,6 +3,7 @@
 #include <richedit.h>
 #include "worker.h"
 #include "update.h"
+#include "report.h"
 #include <array>
 #include <future>
 
@@ -10,8 +11,11 @@ namespace bunritsu {
 enum Action : int {
     New = 100, Open, Save, Quit, Undo, Redo, Cut, Copy, Paste, SelectAll, Check,
     Previous, Next, Apply, Ignore, Profile, General, Official, Technical, PublicRelations, Candidate, Example,
-    About, Edit, Update, FirstResult = 500
+    About, Edit, Update, More, CopyManuscript, CopyFindings, CopySelected, CopyOptions,
+    ZoomSmall, ZoomNormal, ZoomLarge, FirstResult = 500
 };
+
+inline constexpr int manuscriptZoom[] = {90, 100, 120};
 
 inline constexpr const wchar_t* profiles[] = { L"一般文", L"告示・通知", L"技術文書", L"解説・広報" };
 inline constexpr const wchar_t* categories[] = {
@@ -65,6 +69,11 @@ private:
     size_t characters = 0;
     int paragraphs = 0;
     std::vector<int> lines;
+    static constexpr UINT_PTR copyTimer = 3;
+    const wchar_t* copyNotice = nullptr;
+    bool canExport() const { return !pending && !failed && !composing && !issues.empty(); }
+    void exportReport(ReportScope scope);
+    void showMenu(int command);
     struct Skipped { long start; std::wstring code, reason; };
     std::vector<Skipped> ignored;
     std::wstring newline = L"\r\n";
@@ -91,6 +100,5 @@ private:
     std::wstring read() const;
     LRESULT handle(UINT, WPARAM, LPARAM);
 };
-HMENU makeMenu();
 HACCEL shortcuts();
 }

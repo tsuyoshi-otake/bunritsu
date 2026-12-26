@@ -52,12 +52,14 @@ LRESULT CALLBACK Window::editorMessages(HWND target,UINT msg,WPARAM w,LPARAM l,
     if (msg == WM_PASTE) return SendMessageW(target,EM_PASTESPECIAL,CF_UNICODETEXT,0);
     if (msg == WM_IME_STARTCOMPOSITION) {
         view.composing = true;
+        InvalidateRect(view.hwnd,nullptr,FALSE);
         KillTimer(view.hwnd,refresh);
     }
     if (msg == WM_NCDESTROY) RemoveWindowSubclass(target,editorMessages,id);
     const auto result = DefSubclassProc(target,msg,w,l);
     if (msg == WM_IME_ENDCOMPOSITION) {
         view.composing = false;
+        InvalidateRect(view.hwnd,nullptr,FALSE);
         if (view.pending) view.changed();
     }
     return result;
@@ -78,10 +80,10 @@ void Window::createEditor() {
     SendMessageW(edit, EM_SETTEXTMODE, TM_RICHTEXT | TM_MULTILEVELUNDO, 0);
     CHARFORMAT2W fmt{sizeof(CHARFORMAT2W)};
     fmt.dwMask = CFM_FACE | CFM_SIZE | CFM_CHARSET | CFM_COLOR;
-    fmt.yHeight = 270;
+    fmt.yHeight = 225; // 11.25 pt。96 dpi では全角1文字が約15 px。
     fmt.bCharSet = SHIFTJIS_CHARSET;
     fmt.crTextColor = RGB(34,42,55);
-    wcscpy_s(fmt.szFaceName, L"游ゴシック Medium");
+    wcscpy_s(fmt.szFaceName, L"Yu Gothic UI");
     SendMessageW(edit, EM_SETCHARFORMAT, SCF_DEFAULT, LPARAM(&fmt));
     SendMessageW(edit, EM_SETEVENTMASK, 0, ENM_CHANGE | ENM_MOUSEEVENTS);
     layout();
@@ -113,8 +115,8 @@ void Window::load(std::wstring text, std::wstring name) {
     selectRange(edit, 0, -1);
     PARAFORMAT2 para{sizeof(PARAFORMAT2)};
     para.dwMask = PFM_LINESPACING;
-    para.bLineSpacingRule = 5;
-    para.dyLineSpacing = 25;
+    para.bLineSpacingRule = 4;
+    para.dyLineSpacing = 345; // 17.25 pt。96 dpi での行送りは23 px。
     SendMessageW(edit, EM_SETPARAFORMAT, 0, LPARAM(&para));
     selectRange(edit, 0, 0);
     SendMessageW(edit, EM_EMPTYUNDOBUFFER, 0, 0);
@@ -327,10 +329,46 @@ void Window::apply(bool ignore) {
     SetFocus(edit);
 }
 
+void Window::exportReport(ReportScope scope) {
+    if (!canExport() || (scope == ReportScope::selected && !currentValid())) return;
+    try {
+        // 入力・再校正とメニュー操作が前後しても古い指摘と新しい原稿を組み合わせない。
+        if (read()!=snapshot) { changed(); return; }
+        const auto report = formatReport(snapshot,profiles[profile],issues,lines,scope,current,partial);
+        if (report.empty() || !copyReport(hwnd,report)) {
+            MessageBoxW(hwnd,L"コピーできませんでした。少し待ってからもう一度お試しください。",
+                L"校正結果のコピー",MB_ICONWARNING);
+            return;
+        }
+    } catch (...) {
+        MessageBoxW(hwnd,L"コピーする文章を作成できませんでした。",L"校正結果のコピー",MB_ICONWARNING);
+        return;
+    }
+    const wchar_t* message = scope == ReportScope::manuscript ? L"原稿と指摘をコピーしました" :
+        scope == ReportScope::findings ? L"指摘一覧をコピーしました" : L"選択中の指摘をコピーしました";
+    if (SetTimer(hwnd,copyTimer,2500,nullptr)) {
+        copyNotice = message;
+        InvalidateRect(hwnd,&box.status,FALSE);
+    } else {
+        MessageBoxW(hwnd,message,L"校正結果のコピー",MB_ICONINFORMATION);
+    }
+}
+
 void Window::run(int command) {
     if (composing && (command >= FirstResult || (command >= Check && command <= Candidate))) return;
     if (command >= FirstResult) { select(command - FirstResult); return; }
     switch (command) {
+    case CopyManuscript: exportReport(ReportScope::manuscript); break;
+    case CopyFindings: exportReport(ReportScope::findings); break;
+    case CopySelected: exportReport(ReportScope::selected); break;
+    case ZoomSmall: case ZoomNormal: case ZoomLarge:
+        // 文字書式を変えると原稿が編集済みになるため、表示倍率だけを変える。
+        if (!SendMessageW(edit,EM_SETZOOM,manuscriptZoom[command-ZoomSmall],100))
+            MessageBoxW(hwnd,L"表示倍率を変更できませんでした。",L"本文の表示倍率",MB_ICONWARNING);
+        break;
+    case More: case Profile: case CopyOptions:
+        if (!composing) showMenu(command);
+        break;
     case Update: if (!composing && !updateJob.valid()) beginUpdate(); break;
     case New: if (confirm()) load(L"",L"無題.txt"); break;
     case Example: if (confirm()) load(sample,L"体験会のご案内（サンプル）.txt"); break;
@@ -358,19 +396,11 @@ void Window::run(int command) {
         }
         break;
     case General: case Official: case Technical: case PublicRelations:
-        profile = command - General;
-        check();
+        if (int(profile) != command - General) {
+            profile = command - General;
+            check();
+        }
         break;
-    case Profile: {
-        HMENU menu = CreatePopupMenu();
-        for (int i = 0; i < 4; ++i)
-            AppendMenuW(menu, i == int(profile) ? MF_CHECKED : MF_STRING,General + i,profiles[i]);
-        POINT pt{box.toolbar.right-px(290),box.toolbar.bottom-px(9)};
-        ClientToScreen(hwnd,&pt);
-        TrackPopupMenu(menu,TPM_LEFTALIGN,pt.x,pt.y,0,hwnd,nullptr);
-        DestroyMenu(menu);
-        break;
-    }
     case About:
         MessageBoxW(hwnd, L"文律（ぶんりつ）  " BUNRITSU_VERSION L"\n日本語の文章校正・校閲\n\n"
             L"原稿は端末内で処理します。\n推測による候補は内容を確認してから適用してください。",
@@ -475,17 +505,6 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
             return 0;
         }
         break;
-    case WM_INITMENUPOPUP: {
-        auto menu = reinterpret_cast<HMENU>(w);
-        EnableMenuItem(menu,Update,MF_BYCOMMAND | (updateJob.valid() ? MF_GRAYED : MF_ENABLED));
-        CheckMenuRadioItem(menu,General,PublicRelations,General + profile,MF_BYCOMMAND);
-        for (int cmd : {Previous,Next,Ignore})
-            EnableMenuItem(menu,cmd,MF_BYCOMMAND | (currentValid() ? MF_ENABLED : MF_GRAYED));
-        const size_t count=currentValid() ? issues[current].candidates.size() : 0;
-        EnableMenuItem(menu,Apply,MF_BYCOMMAND | (count ? MF_ENABLED : MF_GRAYED));
-        EnableMenuItem(menu,Candidate,MF_BYCOMMAND | (currentValid() && issues[current].choiceCount()>1 ? MF_ENABLED : MF_GRAYED));
-        return 0;
-    }
     case WM_COMMAND:
         if (LOWORD(w) == Edit) {
             if (HIWORD(w) == EN_CHANGE) changed();
@@ -502,6 +521,11 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
         pickAtCaret();
         return 0;
     case WM_TIMER:
+        if (w == copyTimer) {
+            KillTimer(hwnd,copyTimer);
+            copyNotice = nullptr;
+            InvalidateRect(hwnd,&box.status,FALSE);
+        }
         if (w == refresh && pending && !composing) check(0,false);
         if (w == updateTimer && !composing && IsWindowEnabled(hwnd)) receiveUpdate();
         return 0;
@@ -510,6 +534,7 @@ LRESULT Window::handle(UINT msg, WPARAM w, LPARAM l) {
     case WM_DESTROY:
         KillTimer(hwnd,refresh);
         KillTimer(hwnd,updateTimer);
+        KillTimer(hwnd,copyTimer);
         stopUpdate.request_stop();
         worker.stop();
         PostQuitMessage(0);
